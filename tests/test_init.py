@@ -2023,16 +2023,22 @@ async def test_async_remove_config_entry_device_no_linked_entities(
 
 @pytest.mark.asyncio
 async def test_async_unload_entry_and_pop(
-    ph_hass: Any, make_config_entry: Callable[..., MockConfigEntry]
+    ph_hass: Any,
+    make_config_entry: Callable[..., MockConfigEntry],
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """async_unload_entry removes entry from hass.data and closes the client.
 
     Args:
         ph_hass (Any): Patched Home Assistant test instance.
         make_config_entry (Callable[..., MockConfigEntry]): Fixture that creates a mock configuration entry.
+        caplog (pytest.LogCaptureFixture): Captured integration logs.
     """
-    entry = make_config_entry(entry_id="e_unload")
-    entry.as_dict = lambda: {"id": "x"}
+    entry = make_config_entry(
+        entry_id="e_unload",
+        data={CONF_USERNAME: "test-api-key", CONF_PASSWORD: "test-api-secret"},
+    )
+    caplog.set_level(logging.INFO, logger=init_mod.__name__)
     # use the constant names used by the integration
     setattr(entry.runtime_data, LOADED_PLATFORMS, ["p1"])
     unload_order: list[str] = []
@@ -2070,6 +2076,9 @@ async def test_async_unload_entry_and_pop(
     hass.data = {DOMAIN: {entry.entry_id: fake_client}}
     res = await init_mod.async_unload_entry(hass, entry)
     assert res is True
+    assert "e_unload" in caplog.text
+    assert "test-api-key" not in caplog.text
+    assert "test-api-secret" not in caplog.text
     assert entry.entry_id not in hass.data[DOMAIN]
     assert unload_order == ["platforms_unloaded", "live_shutdown", "client_close"]
     fake_client.async_close.assert_awaited_once()

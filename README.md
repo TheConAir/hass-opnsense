@@ -106,9 +106,9 @@ Firewall entries are required for complete monitoring because a VIP endpoint can
 
 ### OPNsense User
 
-The official and simplest recommendation is that the service user to be created has the admin role.
+Create a dedicated Home Assistant service user in OPNsense and grant only the privileges needed for your chosen sensors and controls. Avoid using a personal administrator account or granting `All pages` by default. Some privileges cover both status and configuration endpoints; even the required firmware privilege can authorize changes.
 
-In <ins>OPNsense</ins>, create a new admin role user (or choose an existing admin user) and create an API key associated to the user. When creating the API key, <ins>OPNsense</ins> will download the file containing the API key and API secret to the computer. It will be in the download folder.
+Create an API key for the dedicated user. OPNsense downloads a file containing the key and secret. Store it securely and do not share it in logs, screenshots, or issue reports. Use HTTPS with certificate verification enabled.
 
 ### Granular Sync
 
@@ -217,6 +217,8 @@ The persistent CARP maintenance switch remains on Firewall entries. Enabling mai
 The DNS Recently Blocked sensor and `opnsense.get_dns_queries` include client names (usually DHCP host names) and the domains they queried. Attributes of the DNS Recently Blocked and top-domain sensors are not recorded in history. Diagnostics mask these clients and domains.
 
 ## Actions *(Services)*
+
+Actions must resolve to exactly one loaded Firewall. With one Firewall, the target can be omitted. With multiple Firewalls, select a device or entity; when both are supplied, they must resolve to the same Firewall. To intentionally act on multiple Firewalls, use separate explicitly targeted actions in an automation.
 
 * **opnsense.close_notice:** Close any open notices
 * **opnsense.system_halt:** Halt the OPNsense system

@@ -205,6 +205,9 @@
     "kill_states_failed": {
       "message": "Kill states failed: {ip_addr}"
     },
+    "ambiguous_target": {
+      "message": "Select exactly one Firewall using a device or entity target."
+    },
     "no_target_clients": {
       "message": "No Firewalls match the selected target."
     },
@@ -311,11 +314,11 @@
         },
         "device_id": {
           "name": "OPNsense Firewall",
-          "description": "Select the Firewall to call the command on. If not specified, the command will be sent to all Firewalls."
+          "description": "Select the Firewall to call the command on. Required when multiple Firewalls are configured."
         },
         "entity_id": {
           "name": "OPNsense Entity",
-          "description": "Pick any sensor of the Firewall you want to call the command on. If not specified, the command will be sent to all Firewalls."
+          "description": "Pick any sensor of the Firewall you want to call the command on. Required when multiple Firewalls are configured."
         }
       },
       "sections": {
@@ -338,11 +341,11 @@
         },
         "device_id": {
           "name": "OPNsense Firewall",
-          "description": "Select the Firewall to call the command on. If not specified, the command will be sent to all Firewalls."
+          "description": "Select the Firewall to call the command on. Required when multiple Firewalls are configured."
         },
         "entity_id": {
           "name": "OPNsense Entity",
-          "description": "Pick any sensor of the Firewall you want to call the command on. If not specified, the command will be sent to all Firewalls."
+          "description": "Pick any sensor of the Firewall you want to call the command on. Required when multiple Firewalls are configured."
         }
       },
       "sections": {
@@ -365,11 +368,11 @@
         },
         "device_id": {
           "name": "OPNsense Firewall",
-          "description": "Select the Firewall to call the command on. If not specified, the command will be sent to all Firewalls."
+          "description": "Select the Firewall to call the command on. Required when multiple Firewalls are configured."
         },
         "entity_id": {
           "name": "OPNsense Entity",
-          "description": "Pick any sensor of the Firewall you want to call the command on. If not specified, the command will be sent to all Firewalls."
+          "description": "Pick any sensor of the Firewall you want to call the command on. Required when multiple Firewalls are configured."
         }
       },
       "sections": {
@@ -396,11 +399,11 @@
         },
         "device_id": {
           "name": "OPNsense Firewall",
-          "description": "Select the Firewall to call the command on. If not specified, the command will be sent to all Firewalls."
+          "description": "Select the Firewall to call the command on. Required when multiple Firewalls are configured."
         },
         "entity_id": {
           "name": "OPNsense Entity",
-          "description": "Pick any sensor of the Firewall you want to call the command on. If not specified, the command will be sent to all Firewalls."
+          "description": "Pick any sensor of the Firewall you want to call the command on. Required when multiple Firewalls are configured."
         }
       },
       "sections": {
@@ -415,11 +418,11 @@
       "fields": {
         "device_id": {
           "name": "OPNsense Firewall",
-          "description": "Only needed if there is more than one Firewall. Select the Firewall to call the command on. If not specified, the command will be sent to all Firewalls."
+          "description": "Select the Firewall to call the command on. Required when multiple Firewalls are configured."
         },
         "entity_id": {
           "name": "OPNsense Entity",
-          "description": "Only needed if there is more than one Firewall. Pick any sensor of the Firewall you want to call the command on. If not specified, the command will be sent to all Firewalls."
+          "description": "Pick any sensor of the Firewall you want to call the command on. Required when multiple Firewalls are configured."
         }
       }
     },
@@ -429,11 +432,11 @@
       "fields": {
         "device_id": {
           "name": "OPNsense Firewall",
-          "description": "Only needed if there is more than one Firewall. Select the Firewall to call the command on. If not specified, the command will be sent to all Firewalls."
+          "description": "Select the Firewall to call the command on. Required when multiple Firewalls are configured."
         },
         "entity_id": {
           "name": "OPNsense Entity",
-          "description": "Only needed if there is more than one Firewall. Pick any sensor of the Firewall you want to call the command on. If not specified, the command will be sent to all Firewalls."
+          "description": "Pick any sensor of the Firewall you want to call the command on. Required when multiple Firewalls are configured."
         }
       }
     },
@@ -451,11 +454,11 @@
         },
         "device_id": {
           "name": "OPNsense Firewall",
-          "description": "Select the Firewall to call the command on. If not specified, the command will be sent to all Firewalls."
+          "description": "Select the Firewall to call the command on. Required when multiple Firewalls are configured."
         },
         "entity_id": {
           "name": "OPNsense Entity",
-          "description": "Pick any sensor of the Firewall you want to call the command on. If not specified, the command will be sent to all Firewalls."
+          "description": "Pick any sensor of the Firewall you want to call the command on. Required when multiple Firewalls are configured."
         }
       },
       "sections": {
@@ -474,11 +477,11 @@
         },
         "device_id": {
           "name": "OPNsense Firewall",
-          "description": "Select the Firewall to call the command on. If not specified, the command will be sent to all Firewalls."
+          "description": "Select the Firewall to call the command on. Required when multiple Firewalls are configured."
         },
         "entity_id": {
           "name": "OPNsense Entity",
-          "description": "Pick any sensor of the Firewall you want to call the command on. If not specified, the command will be sent to all Firewalls."
+          "description": "Pick any sensor of the Firewall you want to call the command on. Required when multiple Firewalls are configured."
         }
       },
       "sections": {
@@ -513,11 +516,11 @@
         },
         "device_id": {
           "name": "OPNsense Firewall",
-          "description": "Select the Firewall to call the command on. If not specified, the command will be sent to all Firewalls."
+          "description": "Select the Firewall to call the command on. Required when multiple Firewalls are configured."
         },
         "entity_id": {
           "name": "OPNsense Entity",
-          "description": "Pick any sensor of the Firewall you want to call the command on. If not specified, the command will be sent to all Firewalls."
+          "description": "Pick any sensor of the Firewall you want to call the command on. Required when multiple Firewalls are configured."
         }
       },
       "sections": {
@@ -536,11 +539,11 @@
         },
         "device_id": {
           "name": "OPNsense Firewall",
-          "description": "Select the Firewall to call the command on. If not specified, the command will be sent to all Firewalls."
+          "description": "Select the Firewall to call the command on. Required when multiple Firewalls are configured."
         },
         "entity_id": {
           "name": "OPNsense Entity",
-          "description": "Pick any sensor of the Firewall you want to call the command on. If not specified, the command will be sent to all Firewalls."
+          "description": "Pick any sensor of the Firewall you want to call the command on. Required when multiple Firewalls are configured."
         }
       },
       "sections": {
@@ -555,11 +558,11 @@
       "fields": {
         "device_id": {
           "name": "OPNsense Firewall",
-          "description": "Select the Firewall to call the command on. If not specified, the command will be sent to all Firewalls."
+          "description": "Select the Firewall to call the command on. Required when multiple Firewalls are configured."
         },
         "entity_id": {
           "name": "OPNsense Entity",
-          "description": "Pick any sensor of the Firewall you want to call the command on. If not specified, the command will be sent to all Firewalls."
+          "description": "Pick any sensor of the Firewall you want to call the command on. Required when multiple Firewalls are configured."
         }
       },
       "sections": {
@@ -578,11 +581,11 @@
         },
         "device_id": {
           "name": "OPNsense Firewall",
-          "description": "Select the Firewall to call the command on. If not specified, the command will be sent to all Firewalls."
+          "description": "Select the Firewall to call the command on. Required when multiple Firewalls are configured."
         },
         "entity_id": {
           "name": "OPNsense Entity",
-          "description": "Pick any sensor of the Firewall you want to call the command on. If not specified, the command will be sent to all Firewalls."
+          "description": "Pick any sensor of the Firewall you want to call the command on. Required when multiple Firewalls are configured."
         }
       },
       "sections": {
@@ -613,11 +616,11 @@
         },
         "device_id": {
           "name": "OPNsense Firewall",
-          "description": "Select the Firewall to call the command on. If not specified, the command will be sent to all Firewalls."
+          "description": "Select the Firewall to call the command on. Required when multiple Firewalls are configured."
         },
         "entity_id": {
           "name": "OPNsense Entity",
-          "description": "Pick any sensor of the Firewall you want to call the command on. If not specified, the command will be sent to all Firewalls."
+          "description": "Pick any sensor of the Firewall you want to call the command on. Required when multiple Firewalls are configured."
         }
       },
       "sections": {
@@ -640,11 +643,11 @@
         },
         "device_id": {
           "name": "OPNsense Firewall",
-          "description": "Select the Firewall to call the command on. If not specified, the command will be sent to all Firewalls."
+          "description": "Select the Firewall to call the command on. Required when multiple Firewalls are configured."
         },
         "entity_id": {
           "name": "OPNsense Entity",
-          "description": "Pick any sensor of the Firewall you want to call the command on. If not specified, the command will be sent to all Firewalls."
+          "description": "Pick any sensor of the Firewall you want to call the command on. Required when multiple Firewalls are configured."
         }
       },
       "sections": {
@@ -663,11 +666,11 @@
         },
         "device_id": {
           "name": "OPNsense Firewall",
-          "description": "Select the Firewall to call the command on. If not specified, the command will be sent to all Firewalls."
+          "description": "Select the Firewall to call the command on. Required when multiple Firewalls are configured."
         },
         "entity_id": {
           "name": "OPNsense Entity",
-          "description": "Pick any sensor of the Firewall you want to call the command on. If not specified, the command will be sent to all Firewalls."
+          "description": "Pick any sensor of the Firewall you want to call the command on. Required when multiple Firewalls are configured."
         },
         "interface": {
           "name": "Interface",

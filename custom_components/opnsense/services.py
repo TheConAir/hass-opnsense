@@ -47,6 +47,7 @@ _TRANSLATION_KEY_GET_DNS_QUERIES_FAILED = "get_dns_queries_failed"
 _TRANSLATION_KEY_GET_VNSTAT_METRICS_FAILED = "get_vnstat_metrics_failed"
 _TRANSLATION_KEY_KILL_STATES_FAILED = "kill_states_failed"
 _TRANSLATION_KEY_NO_TARGET_CLIENTS = "no_target_clients"
+_TRANSLATION_KEY_AMBIGUOUS_TARGET = "ambiguous_target"
 _TRANSLATION_KEY_RELOAD_INTERFACE_FAILED = "reload_interface_failed"
 _TRANSLATION_KEY_RESTART_SERVICE_FAILED = "restart_service_failed"
 _TRANSLATION_KEY_RUN_SPEEDTEST_FAILED = "run_speedtest_failed"
@@ -340,8 +341,7 @@ async def _get_clients(
         opnentity_id (str | None): Entity identifier used to resolve the matching OPNsense entity.
 
     Raises:
-        _service_validation_error: If explicit target selectors do not resolve to configured
-            clients.
+        ServiceValidationError: If selectors do not resolve to one loaded Firewall.
 
     Returns:
         list[OPNsenseServiceClient]: Clients selected by the request.
@@ -366,23 +366,23 @@ async def _get_clients(
         if opndevice_id or opnentity_id:
             raise _service_validation_error(_TRANSLATION_KEY_NO_TARGET_CLIENTS)
         return []
-    first_entry_id = next(iter(service_clients))
-    if len(service_clients) == 1 and not opndevice_id and not opnentity_id:
-        return [service_clients[first_entry_id]]
+    if not opndevice_id and not opnentity_id:
+        if len(service_clients) != 1:
+            raise _service_validation_error(_TRANSLATION_KEY_AMBIGUOUS_TARGET)
+        return list(service_clients.values())
 
-    entry_ids = _resolve_target_entry_ids(hass, opndevice_id, opnentity_id)
-
-    if (opndevice_id or opnentity_id) and not entry_ids:
+    # Resolve each supplied selector independently. A missing or conflicting
+    # selector must never expand the scope of an action to another Firewall.
+    candidate_ids = set(service_clients)
+    for device_id, entity_id in ((opndevice_id, None), (None, opnentity_id)):
+        if device_id or entity_id:
+            entry_ids = _resolve_target_entry_ids(hass, device_id, entity_id)
+            candidate_ids.intersection_update(entry_ids)
+    if not candidate_ids:
         raise _service_validation_error(_TRANSLATION_KEY_NO_TARGET_CLIENTS)
-
-    clients: list[OPNsenseServiceClient] = []
-    for entry_id, opnsense_client in service_clients.items():
-        if not entry_ids or entry_id in entry_ids:
-            clients.append(opnsense_client)
-    if (opndevice_id or opnentity_id) and not clients:
-        raise _service_validation_error(_TRANSLATION_KEY_NO_TARGET_CLIENTS)
-    _LOGGER.debug("[get_clients] clients: %s", clients)
-    return clients
+    if len(candidate_ids) != 1:
+        raise _service_validation_error(_TRANSLATION_KEY_AMBIGUOUS_TARGET)
+    return [service_clients[next(iter(candidate_ids))]]
 
 
 def _resolve_target_entry_ids(

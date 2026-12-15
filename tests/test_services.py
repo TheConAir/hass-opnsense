@@ -365,6 +365,10 @@ async def test_get_clients_single_and_multiple(
     hass_local.data[DOMAIN] = {"e1": client, "e2": client2}
     _add_entry_for_client(hass_local, make_config_entry, "e2")
 
+    with pytest.raises(ServiceValidationError) as exc_info:
+        await services_mod._get_clients(hass_local)
+    assert exc_info.value.translation_key == "ambiguous_target"
+
     _patch_device_registry_entry(monkeypatch, "e2")
     res = await services_mod._get_clients(hass_local, opndevice_id="dev123")
     assert res == [client2]
@@ -372,6 +376,23 @@ async def test_get_clients_single_and_multiple(
     _patch_entity_registry_entry(monkeypatch, "e1")
     res = await services_mod._get_clients(hass_local, opnentity_id="ent123")
     assert res == [client]
+
+    # Conflicting selectors and partially invalid selectors must not broaden the target.
+    with pytest.raises(ServiceValidationError) as exc_info:
+        await services_mod._get_clients(hass_local, opndevice_id="dev123", opnentity_id="ent123")
+    assert exc_info.value.translation_key == "no_target_clients"
+
+    _patch_missing_device_registry_entry(monkeypatch)
+    with pytest.raises(ServiceValidationError):
+        await services_mod._get_clients(hass_local, opndevice_id="missing", opnentity_id="ent123")
+
+    _patch_device_registry_entry(monkeypatch, None, {"e1", "e2"})
+    with pytest.raises(ServiceValidationError) as exc_info:
+        await services_mod._get_clients(hass_local, opndevice_id="dev123")
+    assert exc_info.value.translation_key == "ambiguous_target"
+    assert await services_mod._get_clients(
+        hass_local, opndevice_id="dev123", opnentity_id="ent123"
+    ) == [client]
 
     _patch_device_registry_entry(monkeypatch, None, {"e1"})
     res = await services_mod._get_clients(hass_local, opndevice_id="dev123")

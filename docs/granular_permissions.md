@@ -1,6 +1,6 @@
 # OPNsense API Permissions
 
-`All pages` grants access to every endpoint and is recommended, but the narrower permissions are below.
+`All pages` grants access to every endpoint, including configuration changes. Prefer a dedicated API user with only the permissions needed for the selected features. The narrower permissions are below. Some ACLs cover both read and write endpoints; granular sync is not a read-only security boundary.
 
 This page maps every OPNsense API endpoint used by the integration's `aiopnsense` client to the OPNsense permission that grants access to it.
 

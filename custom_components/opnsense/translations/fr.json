@@ -205,6 +205,9 @@
     "kill_states_failed": {
       "message": "Échec de l'élimination des états : {ip_addr}"
     },
+    "ambiguous_target": {
+      "message": "Sélectionnez exactement un pare-feu à l’aide d’un appareil ou d’une entité."
+    },
     "no_target_clients": {
       "message": "Aucun pare-feu ne correspond à la cible sélectionnée."
     },
