@@ -2401,6 +2401,16 @@ class OPNsenseFilesystemSensor(OPNsenseSensor):
 class OPNsenseInterfaceSensor(OPNsenseSensor):
     """Class for OPNsense Interface Sensors."""
 
+    def _coordinator_mapping(self) -> MutableMapping[str, Any] | None:
+        """Return interface data only from a successful coordinator refresh.
+
+        Returns:
+            MutableMapping[str, Any] | None: Current state, or None after a failed refresh.
+        """
+        if getattr(self.coordinator, "last_update_success", None) is False:
+            return None
+        return super()._coordinator_mapping()
+
     @callback
     def _handle_coordinator_update(self) -> None:
         """Handle coordinator update."""
@@ -2414,23 +2424,33 @@ class OPNsenseInterfaceSensor(OPNsenseSensor):
             self._mark_unavailable()
             return
         interface_name, prop_name = interface_name_parts
-        interface: dict[str, Any] = {}
         interfaces = self._mapping_at("interfaces")
-        if interfaces is None:
-            self._mark_unavailable()
+        interface = interfaces.get(interface_name) if interfaces is not None else None
+        if not isinstance(interface, MutableMapping) or not interface:
+            self._mark_unavailable(clear_attributes=True)
             return
-        for i_interface_name, iface in interfaces.items():
-            if i_interface_name == interface_name:
-                interface = iface
-                break
-        if not interface:
-            self._mark_unavailable()
-            return
-        try:
-            self._attr_native_value = interface[prop_name]
-        except TypeError, KeyError, ZeroDivisionError:
-            self._mark_unavailable()
-            return
+        disabled = coerce_bool(interface.get("enabled")) is False
+        status = interface.get("status")
+        if prop_name == "status":
+            if disabled:
+                self._attr_native_value = "disabled"
+            elif status == "no carrier":
+                self._attr_native_value = "disconnected"
+            elif isinstance(status, str) and status.strip():
+                self._attr_native_value = status
+            else:
+                self._mark_unavailable(clear_attributes=True)
+                return
+        elif prop_name in _INTERFACE_RATE_SENSOR_PROPERTIES and (
+            disabled or status == "no carrier"
+        ):
+            self._attr_native_value = 0
+        else:
+            self._attr_native_value = interface.get(prop_name)
+            if self._attr_native_value is None or disabled:
+                self._attr_native_value = None
+                self._mark_unavailable(clear_attributes=True)
+                return
         self._available = True
         self._attr_extra_state_attributes = {}
         if prop_name == "status":
@@ -2451,10 +2471,6 @@ class OPNsenseInterfaceSensor(OPNsenseSensor):
         for attr in properties:
             if attr in interface and (interface[attr] or isinstance(interface[attr], bool)):
                 self._attr_extra_state_attributes[attr] = interface[attr]
-        if interface.get("enabled") is not None and not coerce_bool(interface.get("enabled")):
-            self._attr_native_value = None
-            self._mark_unavailable()
-            return
         self.async_write_ha_state()
 
     @property
@@ -2514,31 +2530,40 @@ class OPNsenseLiveTrafficSensor(OPNsenseInterfaceSensor):
                 rate, preferring the live stream over the polling coordinator.
         """
         live_state = super()._coordinator_mapping()
+        polling_state = getattr(self._polling_coordinator, "data", None)
+        if (
+            not isinstance(polling_state, MutableMapping)
+            or getattr(self._polling_coordinator, "last_update_success", None) is False
+        ):
+            polling_state = None
         key_parts = self.entity_description.key.split(".", 1)
         if len(key_parts) != 2:
-            polling_state = getattr(self._polling_coordinator, "data", None)
-            return polling_state if isinstance(polling_state, MutableMapping) else None
+            return polling_state
         interface_and_property = key_parts[1]
         interface_parts = interface_and_property.rsplit(".", 1)
         if len(interface_parts) != 2:
-            polling_state = getattr(self._polling_coordinator, "data", None)
-            return polling_state if isinstance(polling_state, MutableMapping) else None
+            return polling_state
         interface_name, property_name = interface_parts
+        polling_interfaces = polling_state.get("interfaces") if polling_state is not None else None
+        if isinstance(polling_interfaces, MutableMapping):
+            polling_interface = polling_interfaces.get(interface_name)
+            if isinstance(polling_interface, MutableMapping) and (
+                coerce_bool(polling_interface.get("enabled")) is False
+                or polling_interface.get("status") == "no carrier"
+            ):
+                return polling_state
         if not isinstance(live_state, MutableMapping):
-            polling_state = getattr(self._polling_coordinator, "data", None)
-            return polling_state if isinstance(polling_state, MutableMapping) else None
+            return polling_state
         live_interfaces = dict_get(live_state, "interfaces")
         if (
             self.coordinator.last_update_success
-            and live_state is not None
             and isinstance(live_interfaces, MutableMapping)
             and interface_name in live_interfaces
             and isinstance(live_interfaces[interface_name], MutableMapping)
             and property_name in live_interfaces[interface_name]
         ):
             return live_state
-        polling_state = getattr(self._polling_coordinator, "data", None)
-        return polling_state if isinstance(polling_state, MutableMapping) else None
+        return polling_state
 
     async def async_added_to_hass(self) -> None:
         """Subscribe to polling updates so fallback rates continue to refresh."""

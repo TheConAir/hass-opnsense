@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.4 (TheConAir) (2026-12-15)
+
+* Distinguish disconnected and administratively disabled interfaces from unavailable data.
+* Report zero rates only for confirmed inactive interfaces and reject stale readings after failed refreshes.
+* Clarify that DHCP counts cover the firewall's own leases, not external DHCP providers.
+
 ## [1.4.2](https://github.com/travisghansen/hass-opnsense/compare/v1.4.1...v1.4.2) (2026-12-03)
 
 

@@ -3092,8 +3092,8 @@ def test_gateway_sensor_with_dotted_key_parses_gateway_name_and_icon(
             "interface.wan.status",
             "WAN Status",
             {"status": "up", "enabled": False},
-            False,
-            None,
+            True,
+            "disabled",
             False,
             id="status-disabled-preserves-enabled-attribute",
         ),
@@ -3105,6 +3105,69 @@ def test_gateway_sensor_with_dotted_key_parses_gateway_name_and_icon(
             None,
             None,
             id="metric-disabled",
+        ),
+        pytest.param(
+            "interface.wan.status",
+            "WAN Status",
+            {"enabled": False},
+            True,
+            "disabled",
+            False,
+            id="disabled-without-link-status",
+        ),
+        pytest.param(
+            "interface.wan.status",
+            "WAN Status",
+            {"status": "no carrier", "enabled": True},
+            True,
+            "disconnected",
+            True,
+            id="no-carrier",
+        ),
+        pytest.param(
+            "interface.wan.status",
+            "WAN Status",
+            {"status": "down", "enabled": True},
+            True,
+            "down",
+            True,
+            id="operationally-down",
+        ),
+        pytest.param(
+            "interface.wan.status",
+            "WAN Status",
+            {"status": "", "enabled": True},
+            False,
+            None,
+            None,
+            id="missing-status",
+        ),
+        pytest.param(
+            "interface.wan.inbytes_kilobytes_per_second",
+            "WAN Traffic In",
+            {"status": "no carrier", "enabled": True, "inbytes_kilobytes_per_second": 123},
+            True,
+            0,
+            None,
+            id="disconnected-rate-zero",
+        ),
+        pytest.param(
+            "interface.wan.outbytes_kilobytes_per_second",
+            "WAN Traffic Out",
+            {"enabled": False},
+            True,
+            0,
+            None,
+            id="disabled-rate-zero",
+        ),
+        pytest.param(
+            "interface.wan.outbytes_kilobytes_per_second",
+            "WAN Traffic Out",
+            {"status": "up", "enabled": True},
+            False,
+            None,
+            None,
+            id="active-missing-rate",
         ),
         pytest.param(
             "interface.wan.status",
@@ -3173,6 +3236,46 @@ def test_interface_sensor_enabled_state_handling(
     else:
         assert attrs is not None
         assert attrs["enabled"] is expected_enabled_attribute
+
+
+@pytest.mark.parametrize("property_name", ["status", "inbytes_kilobytes_per_second"])
+def test_interface_sensor_recovers_after_api_failure(
+    property_name: str,
+    make_config_entry: Callable[..., MockConfigEntry],
+) -> None:
+    """A failed update cannot turn stale disconnected data into a valid reading.
+
+    Args:
+        property_name (str): Status or rate property exposed by the entity.
+        make_config_entry (Callable[..., MockConfigEntry]): Factory for the integration entry.
+    """
+    coordinator = MagicMock(spec=OPNsenseDataUpdateCoordinator)
+    coordinator.last_update_success = True
+    coordinator.data = {"interfaces": {"wan": {"status": "no carrier", "enabled": True}}}
+    desc = MagicMock()
+    desc.key = f"interface.wan.{property_name}"
+    desc.name = "WAN"
+    sensor = OPNsenseInterfaceSensor(
+        config_entry=make_config_entry(), coordinator=coordinator, entity_description=desc
+    )
+    sensor.hass = MagicMock()
+    sensor.entity_id = f"sensor.wan_{property_name}"
+    object.__setattr__(sensor, "async_write_ha_state", lambda: None)
+    sensor._handle_coordinator_update()
+    assert sensor.available is True
+    assert sensor.native_value == ("disconnected" if property_name == "status" else 0)
+
+    coordinator.last_update_success = False
+    sensor._handle_coordinator_update()
+    assert sensor.available is False
+
+    coordinator.last_update_success = True
+    coordinator.data = {
+        "interfaces": {"wan": {"status": "up", "enabled": True, "inbytes_kilobytes_per_second": 42}}
+    }
+    sensor._handle_coordinator_update()
+    assert sensor.available is True
+    assert sensor.native_value == ("up" if property_name == "status" else 42)
 
 
 @pytest.mark.parametrize(
@@ -6901,6 +7004,19 @@ async def test_interface_rate_sensor_falls_back_when_live_traffic_is_unavailable
 
     assert rate_sensor.available is True
     assert rate_sensor.native_value == 30
+
+    # A current polling link state overrides an earlier live traffic sample.
+    coordinator.last_update_success = True
+    live_traffic_coordinator.last_update_success = True
+    state["interfaces"]["eth0"]["status"] = "no carrier"
+    polling_listener()
+    assert rate_sensor.available is True
+    assert rate_sensor.native_value == 0
+
+    coordinator.last_update_success = False
+    live_traffic_coordinator.last_update_success = False
+    polling_listener()
+    assert rate_sensor.available is False
 
 
 _IPSEC_CONNECTION_ROW: dict[str, Any] = {

@@ -164,11 +164,11 @@ Many entities are created by `hass-opnsense` for statistics etc. Due to the volu
 * mbuf details
 * Memory details
 * Filesystem usage
-* Interface details (status, stats, pps, kbs, etc.) *[speeds are based on the `Scan Interval (seconds)` config option]*
+* Interface details (status, stats, pps, kbs, etc.) *[speeds are based on the `Scan Interval (seconds)` config option]*. Status distinguishes `up`, `down`, `disconnected` (no carrier), and `disabled`. Confirmed disconnected or disabled interfaces report zero traffic rates; missing or failed readings are unavailable.
 * Gateways details (status, delay, stddev, loss, address)
 * CARP VIP status (aggregate)
 * CARP Interface status
-* DHCP Leases. Under Status Access, the Replacement repair [keeps registered DHCP lease sensors](docs/granular_permissions.md#dhcp-leases) for interfaces missing from the lease data.
+* DHCP Leases issued by the Firewall (external DHCP services are excluded). Under Status Access, the Replacement repair [keeps registered DHCP lease sensors](docs/granular_permissions.md#dhcp-leases) for interfaces missing from the lease data.
 * OpenVPN and Wireguard server and client stats
 * IPsec phase 1 (IKE) connection status and traffic counters
 * IPsec phase 2 (child SA) status with configured and negotiated traffic selectors, and traffic counters
