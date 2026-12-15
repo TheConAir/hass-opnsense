@@ -377,6 +377,7 @@ class OPNsenseFirmwareUpdatesAvailableUpdate(OPNsenseUpdate):
             HomeAssistantError: Installation is unavailable, unsupported, or fails
                 verification in aiopnsense.
         """
+        await self._async_require_admin()
         state: dict[str, Any] = self.coordinator.data
         if not isinstance(state, MutableMapping):
             raise HomeAssistantError("Cannot update firmware: state data is missing")

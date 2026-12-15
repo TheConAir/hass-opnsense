@@ -3,9 +3,10 @@
 from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import aiohttp
+from aiopnsense import OPNsenseInvalidURL
 import pytest
 
 from custom_components.opnsense import helpers as helpers_mod
@@ -531,7 +532,9 @@ def test_is_usable_carp_vip_rejects_missing_or_blank_identity(value: Any) -> Non
         pytest.param(False, "router", id="runtime-client"),
     ],
 )
+@pytest.mark.parametrize("verification", [None, True, False])
 def test_create_opnsense_client_builds_client_with_expected_options(
+    verification: bool | None,
     monkeypatch: pytest.MonkeyPatch,
     throw_errors: bool,
     name: str | None,
@@ -539,6 +542,7 @@ def test_create_opnsense_client_builds_client_with_expected_options(
     """Create OPNsense clients with the caller-specific session and client options.
 
     Args:
+        verification (bool | None): Explicit or omitted certificate check.
         monkeypatch (pytest.MonkeyPatch): pytest fixture used to replace dependencies.
         throw_errors (bool): Whether the created client should propagate API errors.
         name (str | None): Optional logging name assigned to the created client.
@@ -591,10 +595,10 @@ def test_create_opnsense_client_builds_client_with_expected_options(
     password = "pass"
     client = create_opnsense_client(
         hass=hass,
-        url="http://10.0.0.1",
+        url="https://10.0.0.1",
         username="user",
         password=password,
-        verify_ssl=False,
+        verify_ssl=verification,
         throw_errors=throw_errors,
         name=name,
     )
@@ -602,13 +606,14 @@ def test_create_opnsense_client_builds_client_with_expected_options(
     assert isinstance(client, MagicMock)
     assert created["hass"] is hass
     assert created["session_kwargs"]["raise_for_status"] is False
+    assert helpers_mod._reject_redirects in created["session_kwargs"]["middlewares"]
     assert created["cookie_jar_unsafe"] is True
     expected_client_kwargs = {
-        "url": "http://10.0.0.1",
+        "url": "https://10.0.0.1",
         "username": "user",
         "password": password,
         "session": session,
-        "opts": {"verify_ssl": False},
+        "opts": {"verify_ssl": verification is not False},
         "throw_errors": throw_errors,
     }
     if name is not None:
@@ -790,3 +795,39 @@ def test_entry_type_and_identity_helpers(
     assert config_entry_identity(carp_entry) == "carp-entry"
     assert config_entry_identity(blank_device_entry) == "blank-device-entry"
     assert config_entry_identity(padded_device_entry) == "padded-device-id"
+
+
+@pytest.mark.parametrize("status", [200, 301, 302, 303, 307, 308, 401])
+async def test_redirect_policy(status: int) -> None:
+    """Keep ordinary responses intact and close redirects before they can be followed.
+
+    Args:
+        status (int): Simulated Firewall response status.
+    """
+    response = MagicMock(status=status)
+    handler = AsyncMock(return_value=response)
+    request = MagicMock(spec=aiohttp.ClientRequest)
+    if status in (200, 401):
+        assert await helpers_mod._reject_redirects(request, handler) is response
+        response.close.assert_not_called()
+    else:
+        with pytest.raises(aiohttp.ClientConnectionError):
+            await helpers_mod._reject_redirects(request, handler)
+        response.close.assert_called_once()
+    handler.assert_awaited_once_with(request)
+
+
+def test_legacy_http_entry_never_opens_session(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Block legacy HTTP configurations before creating a session.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): Replace the session factory.
+    """
+    factory = MagicMock()
+    monkeypatch.setattr(helpers_mod, "async_create_clientsession", factory)
+    entry = MagicMock(
+        data={"url": "http://router.example", "username": "key", "password": "secret"}
+    )
+    with pytest.raises(OPNsenseInvalidURL, match="Reconfigure"):
+        create_opnsense_client_from_config_entry(hass=MagicMock(), config_entry=entry)
+    factory.assert_not_called()

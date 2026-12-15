@@ -6865,3 +6865,43 @@ async def test_async_setup_entry_shuts_down_query_stats_coordinator_on_failure(
 
     query_stats_coordinators[0].async_shutdown.assert_awaited_once()
     assert entry.runtime_data is None
+
+
+def test_dependency_voucher_logging(caplog: pytest.LogCaptureFixture) -> None:
+    """Suppress raw voucher results while retaining ordinary dependency debug events.
+
+    Args:
+        caplog (pytest.LogCaptureFixture): Captured logging output.
+    """
+    logger = logging.getLogger("aiopnsense.helpers")
+    init_mod._align_aiopnsense_log_level()
+    with caplog.at_level(logging.DEBUG, logger=logger.name):
+        logger.handle(
+            logger.makeRecord(
+                logger.name,
+                logging.DEBUG,
+                "vouchers.py",
+                1,
+                "vouchers: %s",
+                ("secret-value",),
+                None,
+            )
+        )
+        logger.debug("safe diagnostic")
+    assert "secret-value" not in caplog.text
+    assert "safe diagnostic" in caplog.text
+
+
+def test_legacy_url_requires_reconfiguration(
+    make_config_entry: Callable[..., MockConfigEntry],
+) -> None:
+    """Guide legacy HTTP entries to reconfigure instead of retrying.
+
+    Args:
+        make_config_entry (Callable[..., MockConfigEntry]): Configuration entry factory.
+    """
+    entry = make_config_entry(
+        data={CONF_URL: "http://router.example", CONF_USERNAME: "key", CONF_PASSWORD: "secret"}
+    )
+    with pytest.raises(init_mod.ConfigEntryError, match="Reconfigure"):
+        init_mod._create_setup_client(MagicMock(), entry)

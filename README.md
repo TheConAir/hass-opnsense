@@ -110,6 +110,10 @@ Create a dedicated Home Assistant service user in OPNsense and grant only the pr
 
 Create an API key for the dedicated user. OPNsense downloads a file containing the key and secret. Store it securely and do not share it in logs, screenshots, or issue reports. Use HTTPS with certificate verification enabled.
 
+### Migrating to HTTPS
+
+Before upgrading, use **Reconfigure** on each Firewall and CARP entry to save the final HTTPS address. Use the port that serves the API directly. An HTTP address stops setup until corrected. The integration never guesses a replacement port or follows a redirect. Reconfiguring the existing entry preserves its identity. If old logs were shared, rotate the API credentials and revoke exposed vouchers.
+
 ### Granular Sync
 
 Either at the time of install or in the integration options, Granular Sync can be enabled. There, choose the categories to sync with HA as desired. If enabled, the <ins>OPNsense</ins> user can have more narrow permissions.
@@ -128,8 +132,8 @@ VPN Status Access provides sensors for instances visible in live status. Configu
 
 | Option | Required | Default | Description |
 | --- | :---: | --- | --- |
-| URL | ✅ | | The full URL to the <ins>OPNsense</ins> UI (ie: `https://192.168.1.1`). Supported format is `<scheme>://<ip or host>[:<port>]` |
-| Verify SSL Certificate | | True | If the SSL certificate should be verified or not *(if receiving an SSL error, try unchecking this)* |
+| URL | ✅ | | The final HTTPS management URL, such as `https://router.example:8443`. Redirects are blocked. |
+| Verify SSL Certificate | | True | Keep verification enabled. Use a trusted certificate matching the management hostname. |
 | API Key | ✅ | | The API key of the OPNsense user created previously |
 | API Secret | ✅ | | The API secret of the API key |
 | Firewall Name | | Uses the `OPNsense hostname` | A custom name to be used for device and entity naming |
@@ -217,6 +221,8 @@ The persistent CARP maintenance switch remains on Firewall entries. Enabling mai
 The DNS Recently Blocked sensor and `opnsense.get_dns_queries` include client names (usually DHCP host names) and the domains they queried. Attributes of the DNS Recently Blocked and top-domain sensors are not recorded in history. Diagnostics mask these clients and domains.
 
 ## Actions *(Services)*
+
+Home Assistant users need administrator access for all `opnsense.*` actions, including DNS queries, and for switch commands and firmware installation. System automations without a user context can still run. Review who can trigger those automations. These checks do not hide sensor history. Restrict access to sensitive data separately.
 
 Actions must resolve to exactly one loaded Firewall. With one Firewall, the target can be omitted. With multiple Firewalls, select a device or entity; when both are supplied, they must resolve to the same Firewall. To intentionally act on multiple Firewalls, use separate explicitly targeted actions in an automation.
 

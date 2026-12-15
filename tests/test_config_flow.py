@@ -61,6 +61,15 @@ from custom_components.opnsense.const import (
 from tests.common import MockConfigEntry
 from tests.utilities import arp_ndp_entry, arp_ndp_table, patch_opnsense_client
 
+# Older HA selectors raise voluptuous errors. Current versions use probatio.
+SELECTOR_ERRORS: tuple[type[Exception], ...] = (vol.Invalid,)
+try:
+    import probatio
+except ImportError:
+    pass
+else:
+    SELECTOR_ERRORS += (probatio.Invalid,)
+
 
 def _make_options_flow(config_entry: Any) -> Any:
     """Create an options flow using Home Assistant's built-in config entry lookup.
@@ -306,6 +315,10 @@ def test_clean_and_parse_url_success_and_failure() -> None:
     cf_mod._clean_and_parse_url(ipv6_ui)
     assert ipv6_ui[CONF_URL] == "https://[2001:db8::1]:8443"
 
+    for invalid in ("http://router.example", "ftp://router.example", "http://router.example:8080"):
+        with pytest.raises(OPNsenseInvalidURL):
+            cf_mod._clean_and_parse_url({CONF_URL: invalid})
+
     invalid_port_ui = {CONF_URL: "https://router.example:abc"}
     with pytest.raises(OPNsenseInvalidURL):
         cf_mod._clean_and_parse_url(invalid_port_ui)
@@ -329,14 +342,10 @@ def test_clean_and_parse_url_success_and_failure() -> None:
         pytest.param(
             "https://router.example:443", "https://router.example", id="https-default-port"
         ),
-        pytest.param("http://router.example:80", "http://router.example", id="http-default-port"),
         pytest.param(
             "https://router.example:8443",
             "https://router.example:8443",
             id="https-custom-port",
-        ),
-        pytest.param(
-            "http://router.example:8080", "http://router.example:8080", id="http-custom-port"
         ),
     ],
 )
@@ -358,7 +367,6 @@ def test_clean_and_parse_url_normalizes_scheme_and_ports(input_url: str, expecte
     ("stored_url", "normalized_url"),
     [
         ("https://router.example:443", "https://router.example"),
-        ("http://router.example:80", "http://router.example"),
     ],
 )
 def test_url_conflict_matches_persisted_default_ports(
@@ -716,7 +724,6 @@ async def test_async_step_carp_aborts_on_device_url_conflict(
     ("stored_url", "normalized_url"),
     [
         ("https://router.example:443", "https://router.example"),
-        ("http://router.example:80", "http://router.example"),
     ],
 )
 async def test_async_step_carp_aborts_on_legacy_default_port_duplicate(
@@ -1690,9 +1697,9 @@ def test_options_init_schema_boundaries_match_keyed_lookup(option_key: str) -> N
     assert oschema({option_key: minimum}).get(option_key) == minimum
     assert oschema({option_key: maximum}).get(option_key) == maximum
 
-    with pytest.raises(vol.Invalid):
+    with pytest.raises(SELECTOR_ERRORS):
         oschema({option_key: minimum - 1})
-    with pytest.raises(vol.Invalid):
+    with pytest.raises(SELECTOR_ERRORS):
         oschema({option_key: maximum + 1})
 
 
@@ -1872,14 +1879,20 @@ async def test_options_flow_init_normalizes_numeric_values(field: str, value: fl
 @pytest.mark.asyncio
 async def test_options_flow_granular_sync_calls_validate_and_updates(
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """async_step_granular_sync should call validate_input and update entry when no errors.
 
     Args:
         monkeypatch (pytest.MonkeyPatch): pytest fixture used to replace dependencies.
+        caplog (pytest.LogCaptureFixture): Captured debug output.
     """
     cfg = MagicMock()
-    cfg.data = {CONF_URL: "https://x", CONF_USERNAME: "u", CONF_PASSWORD: "p"}
+    cfg.data = {
+        CONF_URL: "https://x",
+        CONF_USERNAME: "sentinel-key",
+        CONF_PASSWORD: "sentinel-secret",
+    }
     cfg.options = {CONF_DEVICE_TRACKER_ENABLED: False}
 
     flow = _make_options_flow(cfg)
@@ -1910,7 +1923,10 @@ async def test_options_flow_granular_sync_calls_validate_and_updates(
     flow._config = dict(cfg.data)
     flow._options = dict(cfg.options)
     user_input = {gkey: True}
-    res = await flow.async_step_granular_sync(user_input=user_input)
+    with caplog.at_level("DEBUG", logger=cf_mod.__name__):
+        res = await flow.async_step_granular_sync(user_input=user_input)
+    assert "sentinel-key" not in caplog.text
+    assert "sentinel-secret" not in caplog.text
     flow.hass.config_entries.async_update_entry.assert_called()
     assert res["type"] == "create_entry"
 
@@ -2476,7 +2492,7 @@ async def test_reconfigure_carp_aborts_on_device_url_conflict(
     )
     existing_entry = make_config_entry(
         data={
-            CONF_URL: "http://router.example:80",
+            CONF_URL: "https://router.example:443",
             CONF_USERNAME: "device-user",
             CONF_PASSWORD: "device-pass",
         },
@@ -2497,7 +2513,7 @@ async def test_reconfigure_carp_aborts_on_device_url_conflict(
 
     result = await flow.async_step_reconfigure(
         user_input={
-            CONF_URL: "http://router.example",
+            CONF_URL: "https://router.example",
             CONF_USERNAME: "admin",
             CONF_PASSWORD: "secret",
             CONF_VERIFY_SSL: True,
@@ -2672,7 +2688,6 @@ async def test_reconfigure_carp_aborts_on_normalized_duplicate_url(
     ("stored_url", "normalized_url"),
     [
         ("https://router.example:443", "https://router.example"),
-        ("http://router.example:80", "http://router.example"),
     ],
 )
 async def test_reconfigure_carp_aborts_on_legacy_default_port_duplicate(
@@ -2741,7 +2756,6 @@ async def test_reconfigure_carp_aborts_on_legacy_default_port_duplicate(
     ("stored_url", "normalized_url"),
     [
         ("https://router.example:443", "https://router.example"),
-        ("http://router.example:80", "http://router.example"),
     ],
 )
 async def test_reconfigure_carp_ignores_own_legacy_default_port_url(

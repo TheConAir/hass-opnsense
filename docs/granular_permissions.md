@@ -6,6 +6,10 @@ This page maps every OPNsense API endpoint used by the integration's `aiopnsense
 
 Endpoint parameters are shown in braces, for example `{uuid}`. OPNsense firmware before 25.7 uses the camelCase endpoint variant shown in parentheses for endpoints that were renamed to snake_case.
 
+## Home Assistant access
+
+The Home Assistant administrator check and the OPNsense API user's privileges are independent. Use a dedicated API key with only the permissions below that match enabled features. User-initiated commands require a Home Assistant administrator. System automations can exercise the API user's privileges, so restrict their triggers and avoid recording responses containing vouchers or DNS queries in shared traces.
+
 # Base Permissions Required for the Integration
 
 These permissions are required during setup and normal operation, regardless of the selected granular sync options.

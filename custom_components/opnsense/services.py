@@ -14,6 +14,7 @@ from homeassistant.helpers import (
     device_registry as dr,
     entity_registry as er,
 )
+from homeassistant.helpers.service import async_register_admin_service
 import voluptuous as vol
 
 from .const import (
@@ -92,8 +93,8 @@ def _target_fields() -> dict[Any, Any]:
         dict[Any, Any]: Voluptuous field definitions for OPNsense device/entity selectors.
     """
     return {
-        vol.Optional("device_id"): vol.Any(cv.string),
-        vol.Optional("entity_id"): vol.Any(cv.string),
+        vol.Optional("device_id"): vol.All(str, str.strip, vol.Length(min=1)),
+        vol.Optional("entity_id"): vol.All(str, str.strip, vol.Length(min=1)),
     }
 
 
@@ -167,7 +168,7 @@ def _register_service(
     }
     if supports_response is not None:
         kwargs["supports_response"] = supports_response
-    hass.services.async_register(**kwargs)
+    async_register_admin_service(hass, **kwargs)
 
 
 async def async_setup_services(hass: HomeAssistant) -> None:
@@ -341,11 +342,13 @@ async def _get_clients(
         opnentity_id (str | None): Entity identifier used to resolve the matching OPNsense entity.
 
     Raises:
-        ServiceValidationError: If selectors do not resolve to one loaded Firewall.
+        _service_validation_error: If selectors do not resolve to one loaded Firewall.
 
     Returns:
         list[OPNsenseServiceClient]: Clients selected by the request.
     """
+    if any(value is not None and not value.strip() for value in (opndevice_id, opnentity_id)):
+        raise _service_validation_error(_TRANSLATION_KEY_NO_TARGET_CLIENTS)
     if (
         DOMAIN not in hass.data
         or not isinstance(hass.data[DOMAIN], MutableMapping)
@@ -490,7 +493,6 @@ async def _run_boolean_client_action(
     log_prefix: str,
     action_name: str | None,
     target_name: str,
-    target_value: Any,
     failure_translation_key: str,
     failure_translation_placeholders: dict[str, Any],
     action: BooleanClientAction,
@@ -502,7 +504,6 @@ async def _run_boolean_client_action(
         log_prefix (str): Prefix used in the debug log message.
         action_name (str | None): Optional action variant to include after the log prefix.
         target_name (str): Human-readable target field name for logs.
-        target_value (Any): Target value passed to the client action.
         failure_translation_key (str): Translation key to raise if no clients or any action fails.
         failure_translation_placeholders (dict[str, Any]): Values to interpolate into the translated
             error.
@@ -517,13 +518,12 @@ async def _run_boolean_client_action(
         response = await action(client)
         log_action = f"{action_name}, " if action_name else ""
         _LOGGER.debug(
-            "[%s] %sclient: %s, %s: %s, response: %s",
+            "[%s] %sclient: %s, target: %s, success: %s",
             log_prefix,
             log_action,
             client.name,
             target_name,
-            target_value,
-            response,
+            bool(response),
         )
         all_clients_succeeded = all_clients_succeeded and response
     if not all_clients_succeeded:
@@ -536,7 +536,6 @@ async def _collect_mapping_results(
     failure_translation_key: str,
     failure_translation_placeholders: dict[str, Any] | None,
     action: Callable[[OPNsenseServiceClient], Awaitable[Any]],
-    action_context: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """Collect non-empty mapping responses from selected clients.
 
@@ -548,7 +547,6 @@ async def _collect_mapping_results(
             translated error.
         action (Callable[[OPNsenseServiceClient], Awaitable[Any]]): Awaitable client action
             returning a mapping payload.
-        action_context (dict[str, Any] | None): Optional values to include in debug logs.
 
     Returns:
         list[dict[str, Any]]: Per-client mapping results with ``client_name`` included.
@@ -559,13 +557,7 @@ async def _collect_mapping_results(
     response_list: list[dict[str, Any]] = []
     for client in clients:
         response = await action(client)
-        _LOGGER.debug(
-            "[%s] client: %s, context: %s, response: %s",
-            log_prefix,
-            client.name,
-            action_context or {},
-            response,
-        )
+        _LOGGER.debug("[%s] client: %s, received data: %s", log_prefix, client.name, bool(response))
         if not isinstance(response, MutableMapping) or not response:
             continue
         result: dict[str, Any] = {"client_name": client.name}
@@ -601,12 +593,7 @@ async def _collect_kill_state_results(
     response_list: list[dict[str, Any]] = []
     for client in clients:
         response: MutableMapping[str, Any] = await client.kill_states(ip_addr)
-        _LOGGER.debug(
-            "[service_kill_states] client: %s, ip_addr: %s, response: %s",
-            client.name,
-            ip_addr,
-            response,
-        )
+        _LOGGER.debug("[service_kill_states] client: %s", client.name)
         if response.get("success", False):
             response_list.append(
                 {
@@ -646,12 +633,12 @@ async def _collect_voucher_results(
     for client in clients:
         try:
             vouchers: list[Any] = await client.generate_vouchers(call_data)
-        except OPNsenseVoucherServerError as e:
-            _LOGGER.exception("Error getting vouchers from %s", client.name)
+        except OPNsenseVoucherServerError:
+            _LOGGER.warning("Error getting vouchers from %s", client.name)
             raise _service_validation_error(
                 _TRANSLATION_KEY_VOUCHER_SERVER_ERROR,
-                {"client": client.name, "error": e},
-            ) from e
+                {"client": client.name, "error": "OPNsenseVoucherServerError"},
+            ) from None
         voucher_count = len(vouchers) if isinstance(vouchers, list) else 0
         voucher_status = "ok" if isinstance(vouchers, list) else "skipped_non_list"
         _LOGGER.debug(
@@ -706,7 +693,6 @@ async def _service_start_service(hass: HomeAssistant, call: ServiceCall) -> None
         log_prefix="service_start_service",
         action_name=None,
         target_name="service",
-        target_value=service_identifier,
         failure_translation_key=_TRANSLATION_KEY_START_SERVICE_FAILED,
         failure_translation_placeholders={"service": service_identifier},
         action=lambda client: client.start_service(service_identifier),
@@ -730,7 +716,6 @@ async def _service_stop_service(hass: HomeAssistant, call: ServiceCall) -> None:
         log_prefix="service_stop_service",
         action_name=None,
         target_name="service",
-        target_value=service_identifier,
         failure_translation_key=_TRANSLATION_KEY_STOP_SERVICE_FAILED,
         failure_translation_placeholders={"service": service_identifier},
         action=lambda client: client.stop_service(service_identifier),
@@ -755,7 +740,6 @@ async def _service_restart_service(hass: HomeAssistant, call: ServiceCall) -> No
             log_prefix="service_restart_service",
             action_name="restart_service_if_running",
             target_name="service",
-            target_value=service_identifier,
             failure_translation_key=_TRANSLATION_KEY_RESTART_SERVICE_FAILED,
             failure_translation_placeholders={"service": service_identifier},
             action=lambda client: client.restart_service_if_running(service_identifier),
@@ -766,7 +750,6 @@ async def _service_restart_service(hass: HomeAssistant, call: ServiceCall) -> No
             log_prefix="service_restart_service",
             action_name="restart_service",
             target_name="service",
-            target_value=service_identifier,
             failure_translation_key=_TRANSLATION_KEY_RESTART_SERVICE_FAILED,
             failure_translation_placeholders={"service": service_identifier},
             action=lambda client: client.restart_service(service_identifier),
@@ -814,12 +797,7 @@ async def _service_send_wol(hass: HomeAssistant, call: ServiceCall) -> None:
     """
     clients = await _get_target_clients(hass, call)
     for client in clients:
-        _LOGGER.debug(
-            "[service_send_wol] client: %s, interface: %s, mac: %s",
-            client.name,
-            call.data.get("interface"),
-            call.data.get("mac"),
-        )
+        _LOGGER.debug("[service_send_wol] client: %s", client.name)
         await client.send_wol(call.data.get("interface"), call.data.get("mac"))
 
 
@@ -840,7 +818,6 @@ async def _service_reload_interface(hass: HomeAssistant, call: ServiceCall) -> N
         log_prefix="service_reload_interface",
         action_name=None,
         target_name="interface",
-        target_value=interface,
         failure_translation_key=_TRANSLATION_KEY_RELOAD_INTERFACE_FAILED,
         failure_translation_placeholders={"interface": interface},
         action=lambda client: client.reload_interface(interface),
@@ -883,7 +860,6 @@ async def _service_kill_states(hass: HomeAssistant, call: ServiceCall) -> Servic
     clients = await _get_target_clients(hass, call)
     response_list = await _collect_kill_state_results(clients, call.data["ip_addr"])
     return_response: dict[str, Any] = {"dropped_states": response_list}
-    _LOGGER.debug("[service_kill_states] return_response: %s", return_response)
     return return_response
 
 
@@ -906,7 +882,6 @@ async def _service_run_speedtest(hass: HomeAssistant, call: ServiceCall) -> Serv
         action=lambda client: client.run_speedtest(),
     )
     return_response: dict[str, Any] = {"results": response_list}
-    _LOGGER.debug("[service_run_speedtest] return_response: %s", return_response)
     return return_response
 
 
@@ -930,10 +905,8 @@ async def _service_get_vnstat_metrics(hass: HomeAssistant, call: ServiceCall) ->
         failure_translation_key=_TRANSLATION_KEY_GET_VNSTAT_METRICS_FAILED,
         failure_translation_placeholders=None,
         action=lambda client: client.get_vnstat_metrics(requested_period),
-        action_context={"period": requested_period},
     )
     return_response: dict[str, Any] = {"results": response_list}
-    _LOGGER.debug("[service_get_vnstat_metrics] return_response: %s", return_response)
     return return_response
 
 
@@ -989,10 +962,8 @@ async def _service_get_dns_queries(hass: HomeAssistant, call: ServiceCall) -> Se
         failure_translation_key=_TRANSLATION_KEY_GET_DNS_QUERIES_FAILED,
         failure_translation_placeholders=None,
         action=_read,
-        action_context=filters,
     )
     return_response: dict[str, Any] = {"results": response_list}
-    _LOGGER.debug("[service_get_dns_queries] return_response: %s", return_response)
     return return_response
 
 
@@ -1014,7 +985,6 @@ async def _service_toggle_alias(hass: HomeAssistant, call: ServiceCall) -> None:
         log_prefix="service_toggle_alias",
         action_name=None,
         target_name="alias",
-        target_value=alias,
         failure_translation_key=_TRANSLATION_KEY_TOGGLE_ALIAS_FAILED,
         failure_translation_placeholders={"alias": alias, "action": toggle_on_off},
         action=lambda client: client.toggle_alias(alias, toggle_on_off),
@@ -1037,7 +1007,6 @@ async def _service_toggle_interface(hass: HomeAssistant, call: ServiceCall) -> N
         log_prefix="service_toggle_interface",
         action_name=toggle_on_off,
         target_name="interface",
-        target_value=interface,
         failure_translation_key=_TRANSLATION_KEY_TOGGLE_INTERFACE_FAILED,
         failure_translation_placeholders={"interface": interface, "action": toggle_on_off},
         action=lambda client: client.toggle_interface(interface, target_state),

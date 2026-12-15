@@ -14,8 +14,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 from aiopnsense import OPNsenseClient
 from aiopnsense.exceptions import OPNsenseVoucherServerError
-from homeassistant.core import HomeAssistant, SupportsResponse
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.core import Context, HomeAssistant, SupportsResponse
+from homeassistant.exceptions import ServiceValidationError, Unauthorized
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.util.yaml import load_yaml_dict
 import pytest
@@ -186,26 +186,20 @@ def _add_entry_for_client(
 
 
 @pytest.mark.asyncio
-async def test_async_setup_services_registers_get_vnstat_metrics_case_insensitive_period() -> None:
-    """Service setup should register get_vnstat_metrics with normalized period schema."""
-    hass = MagicMock(spec=HomeAssistant)
-    hass.services = MagicMock()
-    hass.services.async_register = MagicMock()
+async def test_async_setup_services_registers_get_vnstat_metrics_case_insensitive_period(
+    hass: HomeAssistant,
+) -> None:
+    """Service setup should register get_vnstat_metrics with normalized period schema.
 
+    Args:
+        hass (HomeAssistant): Test instance.
+    """
     await services_mod.async_setup_services(hass)
 
-    registered_kwargs = None
-    for call in hass.services.async_register.call_args_list:
-        kwargs = call.kwargs
-        if kwargs.get("service") == SERVICE_GET_VNSTAT_METRICS:
-            registered_kwargs = kwargs
-            break
-
-    assert registered_kwargs is not None
-    assert registered_kwargs["domain"] == DOMAIN
-    assert registered_kwargs["supports_response"] == SupportsResponse.ONLY
-
-    schema = registered_kwargs["schema"]
+    service = hass.services.async_services()[DOMAIN][SERVICE_GET_VNSTAT_METRICS]
+    assert service.supports_response == SupportsResponse.ONLY
+    schema = service.schema
+    assert schema is not None
     validated = schema({"period": "Yearly"})
     assert validated["period"] == "yearly"
     with pytest.raises(vol.Invalid):
@@ -213,30 +207,20 @@ async def test_async_setup_services_registers_get_vnstat_metrics_case_insensitiv
 
 
 @pytest.mark.asyncio
-async def test_async_setup_services_registers_expected_service_contracts() -> None:
-    """Service setup registers every OPNsense action with expected response behavior."""
-    hass = MagicMock(spec=HomeAssistant)
-    hass.services = MagicMock()
-    hass.services.async_register = MagicMock()
+async def test_async_setup_services_registers_expected_service_contracts(
+    hass: HomeAssistant,
+) -> None:
+    """Service setup registers every OPNsense action with expected response behavior.
 
+    Args:
+        hass (HomeAssistant): Test instance.
+    """
     await services_mod.async_setup_services(hass)
 
-    registrations_by_service: dict[str, list[dict[str, Any]]] = {}
-    for call in hass.services.async_register.call_args_list:
-        kwargs = call.kwargs
-        registrations_by_service.setdefault(kwargs["service"], []).append(kwargs)
-
-    duplicate_services = [
-        service
-        for service, registrations in registrations_by_service.items()
-        if len(registrations) > 1
-    ]
-    assert not duplicate_services, f"Duplicate service registrations: {duplicate_services}"
-
     registrations: dict[str, dict[str, Any]] = {
-        service: entries[0] for service, entries in registrations_by_service.items()
+        name: {"schema": service.schema, "supports_response": service.supports_response}
+        for name, service in hass.services.async_services()[DOMAIN].items()
     }
-    assert len(hass.services.async_register.call_args_list) == len(registrations)
     assert set(registrations) == {
         SERVICE_CLOSE_NOTICE,
         SERVICE_START_SERVICE,
@@ -271,7 +255,7 @@ async def test_async_setup_services_registers_expected_service_contracts() -> No
         SERVICE_TOGGLE_ALIAS,
         SERVICE_TOGGLE_INTERFACE,
     ):
-        assert "supports_response" not in registrations[service]
+        assert registrations[service]["supports_response"] == SupportsResponse.NONE
 
     registrations[SERVICE_START_SERVICE]["schema"]({"service_id": "svc"})
     registrations[SERVICE_STOP_SERVICE]["schema"]({"service_name": "svc"})
@@ -1337,19 +1321,16 @@ async def test_toggle_interface_action_validation(
 
 
 @pytest.mark.asyncio
-async def test_async_setup_services_validates_get_dns_queries_filters() -> None:
-    """get_dns_queries accepts known actions and a limit from 1 to 1000, defaulting to 30."""
-    hass = MagicMock(spec=HomeAssistant)
-    hass.services = MagicMock()
-    hass.services.async_register = MagicMock()
+async def test_async_setup_services_validates_get_dns_queries_filters(hass: HomeAssistant) -> None:
+    """get_dns_queries accepts known actions and a limit from 1 to 1000, defaulting to 30.
 
+    Args:
+        hass (HomeAssistant): Test instance.
+    """
     await services_mod.async_setup_services(hass)
 
-    schema = next(
-        call.kwargs["schema"]
-        for call in hass.services.async_register.call_args_list
-        if call.kwargs.get("service") == SERVICE_GET_DNS_QUERIES
-    )
+    schema = hass.services.async_services()[DOMAIN][SERVICE_GET_DNS_QUERIES].schema
+    assert schema is not None
     assert schema({}) == {"limit": 30}
     assert schema({"action": "Block", "limit": "1000"}) == {"action": "block", "limit": 1000}
     for invalid in ({"action": "allow"}, {"limit": 0}, {"limit": 1001}):
@@ -1379,7 +1360,7 @@ def _dns_query_log() -> Any:
 
 @pytest.mark.asyncio
 async def test_get_dns_queries_returns_entries_per_firewall(
-    monkeypatch: pytest.MonkeyPatch, ph_hass: Any
+    monkeypatch: pytest.MonkeyPatch, ph_hass: Any, caplog: pytest.LogCaptureFixture
 ) -> None:
     """get_dns_queries passes the filters on and returns each Firewall's entries.
 
@@ -1389,6 +1370,7 @@ async def test_get_dns_queries_returns_entries_per_firewall(
     Args:
         monkeypatch (pytest.MonkeyPatch): Pytest fixture used to isolate the simulated behavior.
         ph_hass (Any): Home Assistant instance hosting the scenario.
+        caplog (pytest.LogCaptureFixture): Capture sensitive debug output.
     """
     clients = []
     for name, result in (
@@ -1404,7 +1386,10 @@ async def test_get_dns_queries_returns_entries_per_firewall(
     _patch_clients(monkeypatch, clients)
     call = _service_call({"action": "block", "client": "laptop", "limit": 5})
 
-    response = await services_mod._service_get_dns_queries(ph_hass, call)
+    with caplog.at_level("DEBUG", logger=services_mod.__name__):
+        response = await services_mod._service_get_dns_queries(ph_hass, call)
+    assert "ads.test" not in caplog.text
+    assert "laptop" not in caplog.text
 
     assert response == {
         "results": [
@@ -1455,3 +1440,65 @@ async def test_get_dns_queries_raises_when_no_firewall_returns_queries(
         await services_mod._service_get_dns_queries(ph_hass, _service_call({"limit": 30}))
 
     assert err.value.translation_key == "get_dns_queries_failed"
+
+
+@pytest.mark.parametrize("admin", [True, False, None])
+async def test_service_admin_policy(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, admin: bool | None
+) -> None:
+    """Permit admin users and system automations but reject ordinary users.
+
+    Args:
+        hass (HomeAssistant): Test instance.
+        monkeypatch (pytest.MonkeyPatch): Fixture for replacing the user lookup and client.
+        admin (bool | None): Admin flag or None for a system call.
+    """
+    client = AsyncMock()
+    _patch_clients(monkeypatch, [client])
+    monkeypatch.setattr(
+        hass.auth, "async_get_user", AsyncMock(return_value=SimpleNamespace(is_admin=admin))
+    )
+    await services_mod.async_setup_services(hass)
+    context = Context(user_id="test-user" if admin is not None else None)
+    if admin is False:
+        with pytest.raises(Unauthorized):
+            await hass.services.async_call(
+                DOMAIN, SERVICE_SYSTEM_REBOOT, blocking=True, context=context
+            )
+        client.system_reboot.assert_not_awaited()
+        with pytest.raises(Unauthorized):
+            await hass.services.async_call(
+                DOMAIN,
+                SERVICE_GET_DNS_QUERIES,
+                blocking=True,
+                context=context,
+                return_response=True,
+            )
+        client.get_unbound_queries.assert_not_awaited()
+    else:
+        await hass.services.async_call(
+            DOMAIN, SERVICE_SYSTEM_REBOOT, blocking=True, context=context
+        )
+        client.system_reboot.assert_awaited_once()
+        client.name = "router"
+        client.get_unbound_queries.return_value = _dns_query_log()
+        result = await hass.services.async_call(
+            DOMAIN, SERVICE_GET_DNS_QUERIES, blocking=True, context=context, return_response=True
+        )
+        assert result and "ads.test" in json.dumps(result)
+
+
+@pytest.mark.parametrize("field", ["device_id", "entity_id"])
+async def test_empty_selector_rejected(hass: HomeAssistant, field: str) -> None:
+    """Reject supplied empty selectors before looking up a default Firewall.
+
+    Args:
+        hass (HomeAssistant): Test instance.
+        field (str): Target selector.
+    """
+    await services_mod.async_setup_services(hass)
+    for value in ("", "  ", None, 123, ["bad"]):
+        with pytest.raises(vol.Invalid):
+            await hass.services.async_call(
+                DOMAIN, SERVICE_SYSTEM_HALT, {field: value}, blocking=True
+            )

@@ -11,7 +11,8 @@ from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock
 
 from homeassistant.components.switch import SwitchEntityDescription
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Context, HomeAssistant
+from homeassistant.exceptions import Unauthorized
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 import pytest
@@ -2310,6 +2311,14 @@ async def test_vpn_turn_on_off_calls_client_and_sets_delay(
     # client toggles VPN instance
     ent._client = MagicMock()
     ent._client.toggle_vpn_instance = AsyncMock(return_value=True)
+
+    ent.async_set_context(Context(user_id="unknown"))
+    with pytest.raises(Unauthorized):
+        await ent.async_turn_on()
+    with pytest.raises(Unauthorized):
+        await ent.async_turn_off()
+    ent._client.toggle_vpn_instance.assert_not_awaited()
+    ent.async_set_context(Context())
 
     # ensure start state is off
     ent._attr_is_on = False

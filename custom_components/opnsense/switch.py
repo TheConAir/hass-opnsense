@@ -967,6 +967,7 @@ class OPNsenseCarpMaintenanceSwitch(OPNsenseSwitch):
         Args:
             kwargs (Any): Additional service-call options provided by Home Assistant.
         """
+        await self._async_require_admin()
         if self._toggle_in_flight:
             return
         if self.delay_update:
@@ -995,6 +996,7 @@ class OPNsenseCarpMaintenanceSwitch(OPNsenseSwitch):
         Args:
             kwargs (Any): Additional service-call options provided by Home Assistant.
         """
+        await self._async_require_admin()
         if self._toggle_in_flight:
             return
         if self.delay_update:
@@ -1108,6 +1110,7 @@ class OPNsenseFirewallRuleSwitch(OPNsenseSwitch):
         Args:
             kwargs (Any): Additional service-call options provided by Home Assistant.
         """
+        await self._async_require_admin()
         if self._rule_id is None or not self._client:
             return
         result = await self._client.toggle_firewall_rule(self._rule_id, "on")
@@ -1125,6 +1128,7 @@ class OPNsenseFirewallRuleSwitch(OPNsenseSwitch):
         Args:
             kwargs (Any): Additional service-call options provided by Home Assistant.
         """
+        await self._async_require_admin()
         if self._rule_id is None or not self._client:
             return
         result = await self._client.toggle_firewall_rule(self._rule_id, "off")
@@ -1272,6 +1276,7 @@ class OPNsenseNATRuleSwitch(OPNsenseSwitch):
         Args:
             kwargs (Any): Additional service-call options provided by Home Assistant.
         """
+        await self._async_require_admin()
         if self._rule_id is None or not self._client:
             return
         result = await self._client.toggle_nat_rule(self._nat_rule_type, self._rule_id, "on")
@@ -1289,6 +1294,7 @@ class OPNsenseNATRuleSwitch(OPNsenseSwitch):
         Args:
             kwargs (Any): Additional service-call options provided by Home Assistant.
         """
+        await self._async_require_admin()
         if self._rule_id is None or not self._client:
             return
         result = await self._client.toggle_nat_rule(self._nat_rule_type, self._rule_id, "off")
@@ -1385,6 +1391,7 @@ class OPNsenseServiceSwitch(OPNsenseSwitch):
         Args:
             kwargs (Any): Additional service-call options provided by Home Assistant.
         """
+        await self._async_require_admin()
         if not isinstance(self._service, MutableMapping) or not self._client:
             return
 
@@ -1407,6 +1414,7 @@ class OPNsenseServiceSwitch(OPNsenseSwitch):
         Args:
             kwargs (Any): Additional service-call options provided by Home Assistant.
         """
+        await self._async_require_admin()
         if not isinstance(self._service, MutableMapping) or not self._client:
             return
 
@@ -1471,6 +1479,7 @@ class OPNsenseUnboundBlocklistSwitchLegacy(OPNsenseSwitch):
         Args:
             kwargs (Any): Additional service-call options provided by Home Assistant.
         """
+        await self._async_require_admin()
         if not self._client:
             return
         result: bool = await self._client.enable_unbound_blocklist()
@@ -1488,6 +1497,7 @@ class OPNsenseUnboundBlocklistSwitchLegacy(OPNsenseSwitch):
         Args:
             kwargs (Any): Additional service-call options provided by Home Assistant.
         """
+        await self._async_require_admin()
         if not self._client:
             return
         result: bool = await self._client.disable_unbound_blocklist()
@@ -1558,6 +1568,7 @@ class OPNsenseUnboundBlocklistSwitch(OPNsenseSwitch):
         Args:
             kwargs (Any): Additional service-call options provided by Home Assistant.
         """
+        await self._async_require_admin()
         if not self._client:
             return
         result: bool = await self._client.enable_unbound_blocklist(self._uuid)
@@ -1575,6 +1586,7 @@ class OPNsenseUnboundBlocklistSwitch(OPNsenseSwitch):
         Args:
             kwargs (Any): Additional service-call options provided by Home Assistant.
         """
+        await self._async_require_admin()
         if not self._client:
             return
         result: bool = await self._client.disable_unbound_blocklist(self._uuid)
@@ -1680,6 +1692,7 @@ class OPNsenseVPNSwitch(OPNsenseSwitch):
         Args:
             kwargs (Any): Additional service-call options provided by Home Assistant.
         """
+        await self._async_require_admin()
         if not self._client:
             return
 
@@ -1701,6 +1714,7 @@ class OPNsenseVPNSwitch(OPNsenseSwitch):
         Args:
             kwargs (Any): Additional service-call options provided by Home Assistant.
         """
+        await self._async_require_admin()
         if not self._client:
             return
 

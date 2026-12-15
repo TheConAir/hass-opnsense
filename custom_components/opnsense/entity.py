@@ -5,6 +5,7 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.exceptions import Unauthorized
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import slugify
@@ -193,6 +194,19 @@ class OPNsenseBaseEntity(CoordinatorEntity[OPNsenseEntityCoordinator]):
 
 class OPNsenseEntity(OPNsenseBaseEntity):
     """Primary OPNsense Entity including device info."""
+
+    async def _async_require_admin(self) -> None:
+        """Apply the HA admin service policy to entity commands.
+
+        Raises:
+            Unauthorized: When the initiating user is missing or lacks admin rights.
+        """
+        context = self._context
+        if context is None or not context.user_id:
+            return
+        user = await self.hass.auth.async_get_user(context.user_id)
+        if user is None or not user.is_admin:
+            raise Unauthorized(context=context)
 
     @property
     def device_info(self) -> DeviceInfo | None:
