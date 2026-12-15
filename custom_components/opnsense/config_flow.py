@@ -72,7 +72,7 @@ _LOGGER: logging.Logger = logging.getLogger(__name__)
 
 DeviceEntries = dict[str, str]
 
-CONFIG_FLOW_DOCUMENTATION_URL = "https://github.com/travisghansen/hass-opnsense"
+CONFIG_FLOW_DOCUMENTATION_URL = "https://github.com/TheConAir/hass-opnsense"
 USER_MENU_OPTIONS = {
     "device": "Firewall entry",
     "carp": "CARP VIP entry",

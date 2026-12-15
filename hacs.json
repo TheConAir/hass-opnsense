@@ -1,6 +1,4 @@
 {
-  "name": "OPNsense integration for Home Assistant",
-  "homeassistant": "2026.3.0b0",
-  "zip_release": true,
-  "filename": "opnsense.zip"
+  "name": "OPNsense (TheConAir)",
+  "homeassistant": "2026.3.0b0"
 }

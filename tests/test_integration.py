@@ -23,7 +23,10 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 from homeassistant.const import CONF_NAME, CONF_PASSWORD, CONF_URL, CONF_USERNAME, CONF_VERIFY_SSL
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.loader import async_get_integration
+from homeassistant.setup import async_setup_component
 import pytest
 
 import custom_components.opnsense as init_mod
@@ -48,6 +51,7 @@ from custom_components.opnsense.const import (
     CONF_TLS_INSECURE,
     DOMAIN,
     SHOULD_RELOAD,
+    VERSION,
 )
 from tests.common import MockConfigEntry
 from tests.utilities import arp_ndp_entry, arp_ndp_table, patch_opnsense_client
@@ -948,3 +952,18 @@ async def test_e2e_full_migration_chain(
     for ent in ent_ids.values():
         assert ent.unique_id.startswith("newmacid_")
         assert "_telemetry_" not in ent.unique_id
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_home_assistant_loads_custom_integration(hass: HomeAssistant) -> None:
+    """Load the packaged custom component through Home Assistant's real loader.
+
+    Args:
+        hass (HomeAssistant): Isolated Home Assistant instance.
+    """
+    integration = await async_get_integration(hass, DOMAIN)
+    assert integration.is_built_in is False
+    assert integration.version == VERSION
+    assert await async_setup_component(hass, DOMAIN, {})
+    assert hass.services.has_service(DOMAIN, "system_reboot")
+    assert hass.services.has_service(DOMAIN, "get_dns_queries")

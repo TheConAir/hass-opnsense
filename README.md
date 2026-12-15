@@ -55,17 +55,15 @@ This integration **replaces** the built-in OPNsense integration which only provi
 
 The deprecated OPNsense Home Assistant plugin is no longer supported or used by hass-opnsense.
 
-In HACS, add this as a custom repository: 
-`https://github.com/travisghansen/hass-opnsense`.
-| STEP 1 | STEP 2 |
-| ------ | ------ |
-| ![image](https://github.com/user-attachments/assets/60c701dd-a8da-4205-85b8-81af2377e9a5) | ![image](https://github.com/user-attachments/assets/7e19a5e6-844f-4214-8704-ac6409756003) |
+This security-hardened fork is based on [the original integration](https://github.com/travisghansen/hass-opnsense). HACS installs the validated source from this fork's default branch. It does not need a GitHub release asset.
 
-Then go to the HACS integrations page, search for `OPNsense integration for Home Assistant` and install it by clicking on the 3 dots on the right side, selecting Download, and clicking Download on the popup window. 
+1. Create a Home Assistant backup before switching integrations.
+2. If you have the upstream HACS integration installed, reconfigure any HTTP entries to use the final HTTPS management URL first. Remove the upstream package using HACS (keep your Home Assistant config entries), and install this fork before restarting Home Assistant. Both packages use the same custom component directory and cannot be managed together. Do not remove an existing upstream custom integration entry from Settings if you want to keep its entities and automations.
+3. In HACS, open the three-dot menu and select **Custom repositories**.
+4. Add `https://github.com/TheConAir/hass-opnsense` with type **Integration**.
+5. Search for **OPNsense (TheConAir)** and download the default branch, `main`.
 
-![image](https://github.com/user-attachments/assets/a3df3d73-6f0f-4045-9d29-25dd24202bb0)
-
-![image](https://github.com/user-attachments/assets/42a747a5-f1dc-4cea-87ad-62ae1f7930da)
+If only the built-in Home Assistant integration is configured, remove that built-in config entry first (after backing up and recording any related automations). Its configuration differs from the custom integration.
 
 Once the integration is installed, be sure to restart Home Assistant. Restart option available under Developer tools.
 

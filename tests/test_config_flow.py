@@ -570,7 +570,7 @@ async def test_async_step_user_shows_menu() -> None:
         "carp": "CARP VIP entry",
     }
     assert result["description_placeholders"] == {
-        "doc_url": "https://github.com/travisghansen/hass-opnsense"
+        "doc_url": "https://github.com/TheConAir/hass-opnsense"
     }
 
 
