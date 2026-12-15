@@ -8,7 +8,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 import aiohttp
-from aiopnsense import OPNsenseClient
+from aiopnsense import OPNsenseClient, OPNsenseInvalidURL
 from homeassistant.config_entries import ConfigEntries, ConfigEntry
 from homeassistant.const import CONF_PASSWORD, CONF_URL, CONF_USERNAME, CONF_VERIFY_SSL
 from homeassistant.core import HomeAssistant
@@ -392,6 +392,28 @@ def is_private_ip(url: str) -> bool:
         return ip_obj.is_private
 
 
+async def _reject_redirects(
+    request: aiohttp.ClientRequest, handler: aiohttp.ClientHandlerType
+) -> aiohttp.ClientResponse:
+    """Stop redirect processing before aiohttp can issue a second request.
+
+    Args:
+        request (aiohttp.ClientRequest): Outgoing Firewall request.
+        handler (aiohttp.ClientHandlerType): Next handler in the session.
+
+    Returns:
+        aiohttp.ClientResponse: Original non-redirect response.
+
+    Raises:
+        aiohttp.ClientConnectionError: If the Firewall attempts a redirect.
+    """
+    response = await handler(request)
+    if response.status in (301, 302, 303, 307, 308):
+        response.close()
+        raise aiohttp.ClientConnectionError("Use the final OPNsense HTTPS URL")
+    return response
+
+
 def create_opnsense_client(
     *,
     hass: HomeAssistant,
@@ -415,7 +437,13 @@ def create_opnsense_client(
 
     Returns:
         OPNsenseClient: Configured aiopnsense client.
+
+    Raises:
+        OPNsenseInvalidURL: If the URL is not a credential-free HTTPS address.
     """
+    parsed = urlparse(url)
+    if parsed.scheme != "https" or not parsed.hostname or parsed.username is not None:
+        raise OPNsenseInvalidURL("Reconfigure OPNsense with an HTTPS URL without credentials")
     client_kwargs: dict[str, Any] = {}
     if name is not None:
         client_kwargs["name"] = name
@@ -427,9 +455,10 @@ def create_opnsense_client(
         session=async_create_clientsession(
             hass=hass,
             raise_for_status=False,
+            middlewares=(_reject_redirects,),
             cookie_jar=aiohttp.CookieJar(unsafe=is_private_ip(url)),
         ),
-        opts={"verify_ssl": verify_ssl},
+        opts={"verify_ssl": DEFAULT_VERIFY_SSL if verify_ssl is None else verify_ssl},
         throw_errors=throw_errors,
         **client_kwargs,
     )

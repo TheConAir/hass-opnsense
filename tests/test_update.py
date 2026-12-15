@@ -8,8 +8,8 @@ from unittest.mock import AsyncMock, MagicMock
 from aiopnsense.exceptions import OPNsenseError, OPNsenseTimeoutError
 from homeassistant.components.update import UpdateDeviceClass, UpdateEntityDescription
 from homeassistant.components.update.const import UpdateEntityFeature
-from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.core import Context, HomeAssistant
+from homeassistant.exceptions import HomeAssistantError, Unauthorized
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 import pytest
@@ -1135,3 +1135,21 @@ async def test_async_release_notes_returns_value(
     assert val is not None
     assert "OPN" in val
     assert "- total affected packages: 2" in val
+
+
+async def test_install_requires_admin(
+    firmware_install_entity: OPNsenseFirmwareUpdatesAvailableUpdate, hass: HomeAssistant
+) -> None:
+    """Reject an unknown user before issuing a firmware command.
+
+    Args:
+        firmware_install_entity (OPNsenseFirmwareUpdatesAvailableUpdate): Test update entity.
+        hass (HomeAssistant): Test instance.
+    """
+    entity = firmware_install_entity
+    entity.hass = hass
+    entity.async_set_context(Context(user_id="unknown"))
+    with pytest.raises(Unauthorized):
+        await entity.async_install()
+    assert entity._client is not None
+    cast("AsyncMock", entity._client.install_firmware).assert_not_awaited()

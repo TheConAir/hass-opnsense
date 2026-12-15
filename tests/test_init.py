@@ -2023,16 +2023,22 @@ async def test_async_remove_config_entry_device_no_linked_entities(
 
 @pytest.mark.asyncio
 async def test_async_unload_entry_and_pop(
-    ph_hass: Any, make_config_entry: Callable[..., MockConfigEntry]
+    ph_hass: Any,
+    make_config_entry: Callable[..., MockConfigEntry],
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """async_unload_entry removes entry from hass.data and closes the client.
 
     Args:
         ph_hass (Any): Patched Home Assistant test instance.
         make_config_entry (Callable[..., MockConfigEntry]): Fixture that creates a mock configuration entry.
+        caplog (pytest.LogCaptureFixture): Captured integration logs.
     """
-    entry = make_config_entry(entry_id="e_unload")
-    entry.as_dict = lambda: {"id": "x"}
+    entry = make_config_entry(
+        entry_id="e_unload",
+        data={CONF_USERNAME: "test-api-key", CONF_PASSWORD: "test-api-secret"},
+    )
+    caplog.set_level(logging.INFO, logger=init_mod.__name__)
     # use the constant names used by the integration
     setattr(entry.runtime_data, LOADED_PLATFORMS, ["p1"])
     unload_order: list[str] = []
@@ -2070,6 +2076,9 @@ async def test_async_unload_entry_and_pop(
     hass.data = {DOMAIN: {entry.entry_id: fake_client}}
     res = await init_mod.async_unload_entry(hass, entry)
     assert res is True
+    assert "e_unload" in caplog.text
+    assert "test-api-key" not in caplog.text
+    assert "test-api-secret" not in caplog.text
     assert entry.entry_id not in hass.data[DOMAIN]
     assert unload_order == ["platforms_unloaded", "live_shutdown", "client_close"]
     fake_client.async_close.assert_awaited_once()
@@ -6856,3 +6865,43 @@ async def test_async_setup_entry_shuts_down_query_stats_coordinator_on_failure(
 
     query_stats_coordinators[0].async_shutdown.assert_awaited_once()
     assert entry.runtime_data is None
+
+
+def test_dependency_voucher_logging(caplog: pytest.LogCaptureFixture) -> None:
+    """Suppress raw voucher results while retaining ordinary dependency debug events.
+
+    Args:
+        caplog (pytest.LogCaptureFixture): Captured logging output.
+    """
+    logger = logging.getLogger("aiopnsense.helpers")
+    init_mod._align_aiopnsense_log_level()
+    with caplog.at_level(logging.DEBUG, logger=logger.name):
+        logger.handle(
+            logger.makeRecord(
+                logger.name,
+                logging.DEBUG,
+                "vouchers.py",
+                1,
+                "vouchers: %s",
+                ("secret-value",),
+                None,
+            )
+        )
+        logger.debug("safe diagnostic")
+    assert "secret-value" not in caplog.text
+    assert "safe diagnostic" in caplog.text
+
+
+def test_legacy_url_requires_reconfiguration(
+    make_config_entry: Callable[..., MockConfigEntry],
+) -> None:
+    """Guide legacy HTTP entries to reconfigure instead of retrying.
+
+    Args:
+        make_config_entry (Callable[..., MockConfigEntry]): Configuration entry factory.
+    """
+    entry = make_config_entry(
+        data={CONF_URL: "http://router.example", CONF_USERNAME: "key", CONF_PASSWORD: "secret"}
+    )
+    with pytest.raises(init_mod.ConfigEntryError, match="Reconfigure"):
+        init_mod._create_setup_client(MagicMock(), entry)

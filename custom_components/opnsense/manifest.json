@@ -7,9 +7,9 @@
   ],
   "config_flow": true,
   "dependencies": [],
-  "documentation": "https://github.com/travisghansen/hass-opnsense",
+  "documentation": "https://github.com/TheConAir/hass-opnsense",
   "iot_class": "local_polling",
-  "issue_tracker": "https://github.com/travisghansen/hass-opnsense/issues",
+  "issue_tracker": "https://github.com/TheConAir/hass-opnsense/issues",
   "loggers": [
     "aiopnsense"
   ],
@@ -17,5 +17,5 @@
     "python-dateutil",
     "aiopnsense==1.6.3"
   ],
-  "version": "v1.4.2"
+  "version": "v1.4.3"
 }

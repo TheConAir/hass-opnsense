@@ -72,7 +72,7 @@ _LOGGER: logging.Logger = logging.getLogger(__name__)
 
 DeviceEntries = dict[str, str]
 
-CONFIG_FLOW_DOCUMENTATION_URL = "https://github.com/travisghansen/hass-opnsense"
+CONFIG_FLOW_DOCUMENTATION_URL = "https://github.com/TheConAir/hass-opnsense"
 USER_MENU_OPTIONS = {
     "device": "Firewall entry",
     "carp": "CARP VIP entry",
@@ -334,7 +334,7 @@ def cleanse_sensitive_data(message: str, secrets: list | None = None) -> str:
     """
     secrets = secrets or []
     for secret in secrets:
-        if secret is not None:
+        if secret:
             message = message.replace(secret, "[redacted]")
             message = message.replace(quote_plus(secret), "[redacted]")
     return message
@@ -375,7 +375,13 @@ async def validate_input(
         if validation_error is None:
             raise
         error_key, log_message = validation_error
-        _record_validation_error(errors=errors, key=error_key, message=log_message)
+        _record_validation_error(
+            errors=errors,
+            key=error_key,
+            message=cleanse_sensitive_data(
+                log_message, [user_input.get(CONF_USERNAME), user_input.get(CONF_PASSWORD)]
+            ),
+        )
     return errors
 
 
@@ -446,14 +452,17 @@ def _normalize_url(url: str) -> str:
         url (str): OPNsense base URL to normalize.
 
     Raises:
-        OPNsenseInvalidURL: If the URL has no host or contains an invalid port.
+        OPNsenseInvalidURL: If the URL lacks HTTPS or has an invalid host or port.
     """
     fix_url = url.strip()
     if "://" not in fix_url:
         fix_url = "https://" + fix_url
-    url_parts = urlparse(fix_url)
+    try:
+        url_parts = urlparse(fix_url)
+    except ValueError as err:
+        raise OPNsenseInvalidURL from err
 
-    if not url_parts.netloc:
+    if url_parts.scheme != "https" or not url_parts.netloc:
         raise OPNsenseInvalidURL
 
     host = url_parts.hostname
@@ -467,8 +476,7 @@ def _normalize_url(url: str) -> str:
     except ValueError as err:
         raise OPNsenseInvalidURL from err
 
-    default_port = {"http": 80, "https": 443}.get(url_parts.scheme)
-    if port and port != default_port:
+    if port and port != 443:
         host = f"{host}:{port}"
 
     return f"{url_parts.scheme}://{host}"
@@ -516,7 +524,6 @@ async def _validate_client_details(
         _LOGGER.debug("[handle_user_input] Firmware Version: %s", user_input[CONF_FIRMWARE_VERSION])
 
         system_info: dict[str, Any] = await client.get_system_info()
-        _LOGGER.debug("[handle_user_input] system_info: %s", system_info)
 
         if not user_input.get(CONF_NAME):
             user_input[CONF_NAME] = system_info.get("name") or "OPNsense"
@@ -1434,7 +1441,7 @@ class OPNsenseOptionsFlow(OptionsFlow):
                 tracking_mode = _resolve_device_tracking_mode(self._options)
                 if tracking_mode == DEVICE_TRACKING_MODE_SELECTED:
                     return await self.async_step_device_tracker()
-                _LOGGER.debug("Updating options from granular sync. user_input: %s", self._config)
+                _LOGGER.debug("Updating granular sync options")
 
                 return self._create_options_entry()
 

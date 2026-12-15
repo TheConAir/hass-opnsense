@@ -55,17 +55,15 @@ This integration **replaces** the built-in OPNsense integration which only provi
 
 The deprecated OPNsense Home Assistant plugin is no longer supported or used by hass-opnsense.
 
-In HACS, add this as a custom repository: 
-`https://github.com/travisghansen/hass-opnsense`.
-| STEP 1 | STEP 2 |
-| ------ | ------ |
-| ![image](https://github.com/user-attachments/assets/60c701dd-a8da-4205-85b8-81af2377e9a5) | ![image](https://github.com/user-attachments/assets/7e19a5e6-844f-4214-8704-ac6409756003) |
+This security-hardened fork is based on [the original integration](https://github.com/travisghansen/hass-opnsense). HACS installs the validated source from this fork's default branch. It does not need a GitHub release asset.
 
-Then go to the HACS integrations page, search for `OPNsense integration for Home Assistant` and install it by clicking on the 3 dots on the right side, selecting Download, and clicking Download on the popup window. 
+1. Create a Home Assistant backup before switching integrations.
+2. If you have the upstream HACS integration installed, reconfigure any HTTP entries to use the final HTTPS management URL first. Remove the upstream package using HACS (keep your Home Assistant config entries), and install this fork before restarting Home Assistant. Both packages use the same custom component directory and cannot be managed together. Do not remove an existing upstream custom integration entry from Settings if you want to keep its entities and automations.
+3. In HACS, open the three-dot menu and select **Custom repositories**.
+4. Add `https://github.com/TheConAir/hass-opnsense` with type **Integration**.
+5. Search for **OPNsense (TheConAir)** and download the default branch, `main`.
 
-![image](https://github.com/user-attachments/assets/a3df3d73-6f0f-4045-9d29-25dd24202bb0)
-
-![image](https://github.com/user-attachments/assets/42a747a5-f1dc-4cea-87ad-62ae1f7930da)
+If only the built-in Home Assistant integration is configured, remove that built-in config entry first (after backing up and recording any related automations). Its configuration differs from the custom integration.
 
 Once the integration is installed, be sure to restart Home Assistant. Restart option available under Developer tools.
 
@@ -106,9 +104,13 @@ Firewall entries are required for complete monitoring because a VIP endpoint can
 
 ### OPNsense User
 
-The official and simplest recommendation is that the service user to be created has the admin role.
+Create a dedicated Home Assistant service user in OPNsense and grant only the privileges needed for your chosen sensors and controls. Avoid using a personal administrator account or granting `All pages` by default. Some privileges cover both status and configuration endpoints; even the required firmware privilege can authorize changes.
 
-In <ins>OPNsense</ins>, create a new admin role user (or choose an existing admin user) and create an API key associated to the user. When creating the API key, <ins>OPNsense</ins> will download the file containing the API key and API secret to the computer. It will be in the download folder.
+Create an API key for the dedicated user. OPNsense downloads a file containing the key and secret. Store it securely and do not share it in logs, screenshots, or issue reports. Use HTTPS with certificate verification enabled.
+
+### Migrating to HTTPS
+
+Before upgrading, use **Reconfigure** on each Firewall and CARP entry to save the final HTTPS address. Use the port that serves the API directly. An HTTP address stops setup until corrected. The integration never guesses a replacement port or follows a redirect. Reconfiguring the existing entry preserves its identity. If old logs were shared, rotate the API credentials and revoke exposed vouchers.
 
 ### Granular Sync
 
@@ -128,8 +130,8 @@ VPN Status Access provides sensors for instances visible in live status. Configu
 
 | Option | Required | Default | Description |
 | --- | :---: | --- | --- |
-| URL | ✅ | | The full URL to the <ins>OPNsense</ins> UI (ie: `https://192.168.1.1`). Supported format is `<scheme>://<ip or host>[:<port>]` |
-| Verify SSL Certificate | | True | If the SSL certificate should be verified or not *(if receiving an SSL error, try unchecking this)* |
+| URL | ✅ | | The final HTTPS management URL, such as `https://router.example:8443`. Redirects are blocked. |
+| Verify SSL Certificate | | True | Keep verification enabled. Use a trusted certificate matching the management hostname. |
 | API Key | ✅ | | The API key of the OPNsense user created previously |
 | API Secret | ✅ | | The API secret of the API key |
 | Firewall Name | | Uses the `OPNsense hostname` | A custom name to be used for device and entity naming |
@@ -217,6 +219,10 @@ The persistent CARP maintenance switch remains on Firewall entries. Enabling mai
 The DNS Recently Blocked sensor and `opnsense.get_dns_queries` include client names (usually DHCP host names) and the domains they queried. Attributes of the DNS Recently Blocked and top-domain sensors are not recorded in history. Diagnostics mask these clients and domains.
 
 ## Actions *(Services)*
+
+Home Assistant users need administrator access for all `opnsense.*` actions, including DNS queries, and for switch commands and firmware installation. System automations without a user context can still run. Review who can trigger those automations. These checks do not hide sensor history. Restrict access to sensitive data separately.
+
+Actions must resolve to exactly one loaded Firewall. With one Firewall, the target can be omitted. With multiple Firewalls, select a device or entity; when both are supplied, they must resolve to the same Firewall. To intentionally act on multiple Firewalls, use separate explicitly targeted actions in an automation.
 
 * **opnsense.close_notice:** Close any open notices
 * **opnsense.system_halt:** Halt the OPNsense system

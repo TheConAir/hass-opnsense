@@ -17,6 +17,7 @@ from aiopnsense.exceptions import (
     OPNsenseBelowMinFirmware,
     OPNsenseConnectionError,
     OPNsenseError,
+    OPNsenseInvalidURL,
     OPNsenseMissingDeviceUniqueID,
     OPNsenseTimeoutError,
     OPNsenseUnknownFirmware,
@@ -25,7 +26,7 @@ from aiopnsense.helpers import firmware_is_at_least
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_SCAN_INTERVAL, EVENT_HOMEASSISTANT_STOP, Platform
 from homeassistant.core import Event, HomeAssistant
-from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
+from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers import (
     config_validation as cv,
     device_registry as dr,
@@ -177,8 +178,22 @@ async def _async_create_query_stats_coordinator(
     return query_stats_coordinator
 
 
+def _allow_client_record(record: logging.LogRecord) -> bool:
+    """Keep generated voucher credentials out of dependency debug logs.
+
+    Args:
+        record (logging.LogRecord): Record from the shared aiopnsense logger.
+
+    Returns:
+        bool: Whether the record can be emitted.
+    """
+    return record.module != "vouchers" or record.levelno > logging.DEBUG
+
+
 def _align_aiopnsense_log_level() -> None:
     """Mirror the integration log level onto aiopnsense when it is unset."""
+    # The pinned client logs entire voucher lists using its shared helpers logger.
+    logging.getLogger("aiopnsense.helpers").addFilter(_allow_client_record)
     aiopnsense_logger = logging.getLogger("aiopnsense")
     if _LOGGER.level == logging.NOTSET or aiopnsense_logger.level != logging.NOTSET:
         return
@@ -511,6 +526,25 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
+def _create_setup_client(hass: HomeAssistant, entry: ConfigEntry) -> OPNsenseClient:
+    """Report unsafe saved URLs as permanent setup errors until reconfigured.
+
+    Args:
+        hass (HomeAssistant): Home Assistant instance.
+        entry (ConfigEntry): Firewall or CARP entry.
+
+    Returns:
+        OPNsenseClient: Client for the saved management endpoint.
+
+    Raises:
+        ConfigEntryError: If the entry needs an HTTPS address.
+    """
+    try:
+        return create_opnsense_client_from_config_entry(hass=hass, config_entry=entry)
+    except OPNsenseInvalidURL as err:
+        raise ConfigEntryError("Reconfigure OPNsense with the final HTTPS URL") from err
+
+
 async def _async_setup_carp_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up a CARP integration entry with a runtime ID-less coordinator.
 
@@ -530,7 +564,7 @@ async def _async_setup_carp_entry(hass: HomeAssistant, entry: ConfigEntry) -> bo
     coordinator: OPNsenseDataUpdateCoordinator | None = None
 
     try:
-        client = create_opnsense_client_from_config_entry(hass=hass, config_entry=entry)
+        client = _create_setup_client(hass, entry)
         try:
             await client.validate(require_device_id=False)
         except (OPNsenseTimeoutError, TimeoutError) as err:
@@ -608,7 +642,7 @@ async def _async_create_validated_client(hass: HomeAssistant, entry: ConfigEntry
         OPNsenseConnectionError: If a connection-error subclass cannot be translated safely.
         OPNsenseError: If validation fails with a non-retryable client error.
     """
-    client = create_opnsense_client_from_config_entry(hass=hass, config_entry=entry)
+    client = _create_setup_client(hass, entry)
     try:
         try:
             await client.validate()
@@ -1000,7 +1034,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     Returns:
         bool: `True` when platforms unload successfully, otherwise `False`.
     """
-    _LOGGER.info("Unloading: %s", entry.as_dict())
+    _LOGGER.info("Unloading OPNsense entry: %s", entry.entry_id)
     platforms: list[Platform] = getattr(entry.runtime_data, LOADED_PLATFORMS)
     client: OPNsenseClient = getattr(entry.runtime_data, OPNSENSE_CLIENT)
     live_traffic_coordinator: OPNsenseLiveTrafficCoordinator | None = getattr(
